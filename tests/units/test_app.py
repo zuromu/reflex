@@ -6176,6 +6176,50 @@ def client_error_console() -> Generator[dict[str, list[str]], None, None]:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("event", "args"),
+    [
+        ("event", ("known_sid", {"delta": {}}, 1, 2)),
+        ("ping", ("known_sid", 1, 2)),
+        ("client_error", ("known_sid", {"error_type": "unknown"}, 2)),
+        ("result", ("known_sid", {"rid": "request", "json": b"null"}, 2)),
+    ],
+)
+async def test_trigger_event_drops_frames_with_extra_arguments(
+    event_namespace: EventNamespace, event: str, args: tuple[Any, ...]
+):
+    """A frame with more elements than its handler takes is dropped, not raised.
+
+    python-socketio passes every element of a client's packet as a separate
+    argument, so an oversized frame used to raise a TypeError in the handler,
+    which socketio logged as a full traceback.
+
+    Args:
+        event_namespace: The event namespace.
+        event: The Socket.IO event name.
+        args: The frame's arguments, one more than the handler takes.
+    """
+    await event_namespace.trigger_event(event, *args)
+    assert event_namespace._client_error_counts == {}
+
+
+@pytest.mark.asyncio
+async def test_trigger_event_dispatches_well_formed_frame(
+    event_namespace: EventNamespace, client_error_console: dict[str, list[str]]
+):
+    """A frame matching its handler still reaches it.
+
+    Args:
+        event_namespace: The event namespace.
+        client_error_console: Messages logged through the app's logger.
+    """
+    await event_namespace.trigger_event("client_error", "known_sid")
+    assert client_error_console["debug"] == [
+        "Ignoring malformed client_error payload from SID known_sid."
+    ]
+
+
+@pytest.mark.asyncio
 async def test_client_error_dispatch_missing_reports_actionable_error(
     event_namespace: EventNamespace, frontend_errors: list[str]
 ):

@@ -2696,6 +2696,11 @@ class EventNamespace(AsyncNamespace):
     # Longest request id accepted on an event; the frontend's are far shorter.
     _MAX_REQUEST_ID_LENGTH = 64
 
+    # Client-controllable events whose handlers take a fixed number of
+    # arguments: a frame with extra elements is dropped instead of raising in
+    # the handler, which socketio would log as a full traceback.
+    _ARITY_GUARDED_EVENTS = ("event", "ping", "client_error", "result")
+
     def __init__(self, namespace: str, app: App):
         """Initialize the event namespace.
 
@@ -2730,6 +2735,39 @@ class EventNamespace(AsyncNamespace):
         self._warn_dropped_results = not is_prod_mode()
         # The handlers already warned about, so each warns once.
         self._warned_dropped_results: set[str] = set()
+
+        # Argument checkers for the guarded handlers, built once so a
+        # malformed frame is rejected before dispatch without re-reading the
+        # signature on every event.
+        self._event_arg_checkers = {
+            event: inspect.signature(getattr(self, f"on_{event}")).bind
+            for event in self._ARITY_GUARDED_EVENTS
+        }
+
+    async def trigger_event(self, event: str, *args):
+        """Dispatch an event to its handler, dropping frames with extra arguments.
+
+        python-socketio passes every element of a client's event packet as a
+        separate positional argument. A frame with more elements than the
+        handler takes would raise a TypeError there, which socketio logs as a
+        full traceback, so such frames are dropped before dispatch instead.
+
+        Args:
+            event: The event name.
+            args: The event arguments.
+
+        Returns:
+            The handler's return value, or None when the frame is dropped.
+        """
+        if (arg_checker := self._event_arg_checkers.get(event)) is not None:
+            try:
+                arg_checker(*args)
+            except TypeError:
+                logger.debug(
+                    f"Dropping malformed {event!r} frame with {len(args)} arguments."
+                )
+                return None
+        return await super().trigger_event(event, *args)
 
     @property
     def token_to_sid(self) -> Mapping[str, str]:
