@@ -2611,7 +2611,7 @@ def _sio_dumps(obj: Any, **kwargs: Any) -> str:
     Returns:
         The JSON string.
     """
-    data = format.json_dumps(obj, **kwargs)
+    data = format.quote_unsafe_ints(format.json_dumps(obj, **kwargs))
     if otel.enabled:
         otel.record_message_size(_utf8_size(data), "transmit")
     return data

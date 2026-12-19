@@ -2380,6 +2380,12 @@ def test_transform_event_arg_collections(value: Any, hint: Any, expected: Any):
     assert type(result) is type(expected)
 
 
+def test_transform_event_arg_recovers_large_int():
+    """An integer too large for a JavaScript number arrives as a string and is converted."""
+    assert _transform_event_arg("9007199254740993", int) == 9007199254740993
+    assert _transform_event_arg("-9007199254740993", int) == -9007199254740993
+
+
 def test_transform_event_payload_unhashable_set_keeps_other_args():
     """An array that cannot become a set leaves the other arguments coerced."""
     payload = _transform_event_payload(

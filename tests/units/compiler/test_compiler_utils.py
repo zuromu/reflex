@@ -1031,3 +1031,16 @@ def test_compile_state_default_component_names_do_not_depend_on_state_order(
         first.index(_OrderTwo.get_full_name()),
     )
     assert one != two
+
+
+def test_serialize_initial_state_quotes_unsafe_ints():
+    """An initial value JavaScript cannot represent exactly is compiled as a string."""
+    serialized = utils._serialize_initial_state({
+        "state": {"safe": 2**53 - 1, "big": 2**53 + 1}
+    })
+    assert serialized == (
+        '{"state": {"safe": 9007199254740991, "big": "9007199254740993"}}'
+    )
+    assert json.loads(serialized) == {
+        "state": {"safe": 9007199254740991, "big": "9007199254740993"}
+    }

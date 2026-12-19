@@ -786,6 +786,42 @@ def _get_json_encoder(separators: tuple[str, str] | None) -> json.JSONEncoder:
     )
 
 
+# The largest integer a JavaScript number represents exactly
+# (``Number.MAX_SAFE_INTEGER``).
+JS_MAX_SAFE_INT = 2**53 - 1
+
+# A JSON string literal, or an integer literal long enough to possibly exceed
+# the safe range. Consuming string literals first keeps digit runs inside them
+# untouched, and the lookarounds keep a match from starting or ending inside a
+# float (``1.5``, ``1e16``) or a longer number.
+_INT_LITERAL_RE = re.compile(r'"(?:[^"\\]|\\.)*"|(?<![\w.])-?\d{16,}(?![\w.])')
+
+
+def quote_unsafe_ints(json_str: str) -> str:
+    """Quote JSON integer literals a JavaScript number cannot represent exactly.
+
+    A JavaScript number holds integers exactly only up to 2**53 - 1, so a
+    larger one is rounded when the browser parses it. The value is written as
+    a JSON string instead, which the browser keeps exact and which an ``int``
+    type hint converts back on the way in. Literals inside strings, floats and
+    integers in the safe range are left as they are.
+
+    Args:
+        json_str: Valid JSON text.
+
+    Returns:
+        The JSON text with out-of-range integer literals quoted.
+    """
+
+    def quote(match: re.Match[str]) -> str:
+        token = match.group()
+        if token[0] == '"' or -JS_MAX_SAFE_INT <= int(token) <= JS_MAX_SAFE_INT:
+            return token
+        return f'"{token}"'
+
+    return _INT_LITERAL_RE.sub(quote, json_str)
+
+
 def json_dumps(obj: Any, separators: tuple[str, str] | None = None, **kwargs) -> str:
     """Takes an object and returns a jsonified string.
 

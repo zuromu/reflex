@@ -8089,6 +8089,12 @@ def test_sio_json_records_message_sizes(otel_metrics):
     }
 
 
+def test_sio_json_quotes_unsafe_ints():
+    """Integers outside JavaScript's safe range cross the socket as strings."""
+    data = _sio_dumps({"safe": 2**53 - 1, "unsafe": 2**53 + 1}, separators=(",", ":"))
+    assert data == '{"safe":9007199254740991,"unsafe":"9007199254740993"}'
+
+
 @pytest.mark.asyncio
 async def test_on_event_uses_frontend_traceparent(otel_exporter):
     """A traceparent in the event payload becomes the parent of the event span."""

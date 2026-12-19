@@ -297,7 +297,9 @@ def _serialize_initial_state(
                     component_imports.setdefault(library, []).extend(fields)
         return serializers.serialize(value)
 
-    return format.json_dumps(initial_state, default=serialize_initial_value)
+    return format.quote_unsafe_ints(
+        format.json_dumps(initial_state, default=serialize_initial_value)
+    )
 
 
 def _compile_initial_state(

@@ -7,6 +7,31 @@ from reflex_base.utils import format
 import reflex as rx
 
 
+def test_quote_unsafe_ints():
+    """Only integer literals a JavaScript number cannot hold exactly are quoted."""
+    payload = format.json_dumps({
+        "safe": 2**53 - 1,
+        "unsafe": 2**53 + 1,
+        "negative": -(2**53) - 1,
+        "float": 1.2345678901234567e20,
+        "string": "9007199254740993",
+        "nested": [2**53 + 3, {"deep": 2**64}],
+        "bool": True,
+    })
+    assert format.quote_unsafe_ints(payload) == (
+        '{"safe": 9007199254740991, "unsafe": "9007199254740993",'
+        ' "negative": "-9007199254740993", "float": 1.2345678901234567e+20,'
+        ' "string": "9007199254740993", "nested": ["9007199254740995",'
+        ' {"deep": "18446744073709551616"}], "bool": true}'
+    )
+
+
+def test_quote_unsafe_ints_leaves_safe_json_alone():
+    """A payload without out-of-range integers keeps its exact text."""
+    payload = '{"a": [1, -2, 9007199254740991], "b": "12345678901234567890"}'
+    assert format.quote_unsafe_ints(payload) == payload
+
+
 def test_format_queue_events_dispatches_through_add_events():
     """The formatted callback calls addEvents and carries its imports."""
     var = format.format_queue_events(rx.console_log("hello"))
