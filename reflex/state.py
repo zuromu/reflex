@@ -2194,7 +2194,7 @@ class State(BaseState):
                 _snapshot_errors.reset(errors_token)
         # Only once the deltas went out, so a handler that raises cannot hold
         # them back.
-        events = _report_hydration_error(errors)
+        events = _report_skipped_computed_var(errors, "hydration")
         if not app.get_load_events(self.rx_router_url.path):
             self.is_hydrated = True
             return events or None
@@ -2206,18 +2206,20 @@ class State(BaseState):
         return events
 
 
-def _report_hydration_error(
+def _report_skipped_computed_var(
     errors: list[Exception],
+    source: str,
 ) -> list[Event | EventSpec | event.EventCallback]:
-    """Report the first error hydration recorded as the event processor reports an event's error.
+    """Report the first error a skipped computed var recorded as an event error.
 
-    A var reading a raising var raises for the same cause, and hydration computes
-    such vars again for its follow-up deltas, so one error is reported, as for an
-    event that raises. The error goes to telemetry and to the backend exception
-    handler; a handler that raises is logged, so that it cannot stop the page load.
+    A var reading a raising var raises for the same cause, and a later delta can
+    compute such vars again, so one error is reported, as for an event that
+    raises. The error goes to telemetry and to the backend exception handler; a
+    handler that raises is logged, so that it cannot stop the page load.
 
     Args:
-        errors: The errors of the computed vars hydration left out.
+        errors: The errors of the computed vars left out.
+        source: What left the vars out, used in the log message.
 
     Returns:
         The events the handler returned.
@@ -2230,7 +2232,7 @@ def _report_hydration_error(
     except Exception:
         logger.exception(
             "The backend exception handler raised while reporting a computed var "
-            "that hydration left out:"
+            f"that {source} left out:"
         )
         return []
     if handled is None:

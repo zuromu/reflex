@@ -3117,6 +3117,69 @@ async def test_hydrate_and_load_reports_raising_var_like_an_event_error(
     assert emitted_events == []
 
 
+@pytest.mark.parametrize(
+    "processor_state_manager", ["in_process", "redis"], indirect=True
+)
+async def test_navigation_survives_raising_computed_var(
+    wired_app: App,
+    real_base_state_processor: BaseStateEventProcessor,
+    emitted_deltas: list[tuple[str, Mapping[str, Mapping[str, Any]]]],
+    emitted_events: list[tuple[str, tuple[Event, ...]]],
+    token: str,
+):
+    """A computed var that raises during a client-side navigation does not stop the page load.
+
+    Args:
+        wired_app: The App wired to the processor's state manager.
+        real_base_state_processor: The unmocked BaseStateEventProcessor.
+        emitted_deltas: List to capture emitted deltas.
+        emitted_events: List to capture emitted events.
+        token: The client token.
+    """
+
+    class ItemState(State):
+        items: dict[str, str] = {"1": "item:1"}
+
+        @rx.var
+        def label(self) -> str:
+            return self.items[self.router.url.path.removeprefix("/item/")]
+
+    wired_app.add_page(lambda: rx.text(ItemState.label), route="/item/[item_id]")
+    handled: list[Exception] = []
+    real_base_state_processor.backend_exception_handler = handled.append
+    wired_app.backend_exception_handler = handled.append
+    boot_name = Event.from_event_type(State.hydrate_and_load())[0].name  # pyright: ignore[reportCallIssue]
+    boot = dataclasses.replace(
+        _boot_event(boot_name, {}),
+        router_data=_view("/item/[item_id]", "/item/1", item_id="1"),
+    )
+    async with real_base_state_processor as processor:
+        await _send(processor, token, boot)
+        emitted_deltas.clear()
+        await _send(
+            processor,
+            token,
+            _client_event(
+                OnLoadInternalState.on_load_internal(),
+                _view("/item/[item_id]", "/item/bad", item_id="bad"),
+            ),
+        )
+
+    assert [(type(e), e.args) for e in handled] == [(KeyError, ("bad",))]
+    state_name = State.get_full_name()
+    hydrated_key = CompileVars.IS_HYDRATED + FIELD_MARKER
+    assert emitted_deltas
+    assert any(
+        delta.get(state_name, {}).get(hydrated_key) is True
+        for _, delta in emitted_deltas
+    )
+    assert not any(
+        "label" + FIELD_MARKER in delta.get(ItemState.get_full_name(), {})
+        for _, delta in emitted_deltas
+    )
+    assert emitted_events == []
+
+
 async def test_hydrate_and_load_diffs_against_compiled_defaults(
     wired_app: App,
     real_base_state_processor: BaseStateEventProcessor,

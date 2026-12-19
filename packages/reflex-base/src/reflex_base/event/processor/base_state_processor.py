@@ -40,6 +40,7 @@ from reflex_base.event.processor.event_processor import (
 )
 from reflex_base.event.processor.future import EventFuture
 from reflex_base.registry import RegisteredEventHandler, RegistrationContext
+from reflex_base.state.delta import _snapshot_errors
 from reflex_base.state.token import BaseStateToken
 from reflex_base.utils.exceptions import BrowserDisconnectedError, EventHandlerTypeError
 from reflex_base.utils.form import form_data_as_dict, transform_form_data
@@ -68,6 +69,24 @@ def _hydrate_event_names() -> frozenset[str]:
     return frozenset(
         format_event_handler(State.event_handlers[name])
         for name in (CompileVars.HYDRATE, CompileVars.HYDRATE_AND_LOAD)
+    )
+
+
+@functools.lru_cache(maxsize=1)
+def _navigation_event_names() -> frozenset[str]:
+    """The event names the frontend sends for a client-side page navigation.
+
+    Returns:
+        The full event names of ``on_load_internal`` and ``update_vars_internal``.
+    """
+    from reflex.state import OnLoadInternalState, UpdateVarsInternalState
+
+    return frozenset(
+        format_event_handler(state.event_handlers[name])
+        for state, name in (
+            (OnLoadInternalState, "on_load_internal"),
+            (UpdateVarsInternalState, "update_vars_internal"),
+        )
     )
 
 
@@ -1239,19 +1258,33 @@ class BaseStateEventProcessor(EventProcessor):
 
             # Process non-background events while holding the lock.
             if not registered_handler.handler.is_background:
+                errors: list[Exception] | None = None
+                errors_token = None
+                if event.name in _navigation_event_names():
+                    errors = []
+                    errors_token = _snapshot_errors.set(errors)
                 try:
-                    return await process_event(
-                        handler=registered_handler.handler,
-                        payload=event.payload,
-                        state=substate,
-                        root_state=root_state,
-                        request_id=ctx.request_id,
+                    try:
+                        result = await process_event(
+                            handler=registered_handler.handler,
+                            payload=event.payload,
+                            state=substate,
+                            root_state=root_state,
+                            request_id=ctx.request_id,
+                        )
+                    except (Exception, asyncio.CancelledError):
+                        await _flush_failed_handler(
+                            root_state, registered_handler.handler.fn.__qualname__
+                        )
+                        raise
+                finally:
+                    if errors_token is not None:
+                        _snapshot_errors.reset(errors_token)
+                if errors:
+                    await self._report_skipped_computed_vars(
+                        errors, registered_handler.handler.fn.__qualname__
                     )
-                except (Exception, asyncio.CancelledError):
-                    await _flush_failed_handler(
-                        root_state, registered_handler.handler.fn.__qualname__
-                    )
-                    raise
+                return result
         # Otherwise drop the state lock and start processing the background task,
         # whose state is read-only until entered. No root_state: the lock is no
         # longer held, and
@@ -1311,6 +1344,21 @@ class BaseStateEventProcessor(EventProcessor):
                         f"{registered_handler.handler.fn.__qualname__} raised:"
                     )
         return result
+
+    async def _report_skipped_computed_vars(
+        self, errors: list[Exception], handler_name: str
+    ) -> None:
+        """Report computed vars left out of a navigation delta and route the handler's events.
+
+        Args:
+            errors: The errors the computed vars recorded while building the delta.
+            handler_name: The navigation handler the errors are reported with.
+        """
+        from reflex.state import _report_skipped_computed_var
+
+        events = _report_skipped_computed_var(errors, "navigation")
+        if events:
+            await chain_updates(events=events, handler_name=handler_name)
 
     async def _handle_backend_exception(
         self, ex: Exception, ev_ctx: EventContext | None = None
