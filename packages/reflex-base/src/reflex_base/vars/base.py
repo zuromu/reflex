@@ -3233,7 +3233,7 @@ class ComputedVar(Var[RETURN_TYPE]):
             A dictionary mapping state names to the set of variable names
             accessed by the given obj.
         """
-        return self._dep_analysis(objclass, obj)[0]
+        return self._infer_dep_analysis(objclass, obj)[0]
 
     def _dep_analysis(
         self,
@@ -3241,6 +3241,29 @@ class ComputedVar(Var[RETURN_TYPE]):
         obj: FunctionType | CodeType | None = None,
     ) -> tuple[dict[str, set[str]], frozenset[str] | None]:
         """Determine var dependencies, and the names a new var could change them by.
+
+        A subclass may redirect the analysis by overriding ``_deps``; that
+        override is honored here, with unknown rebindable names.
+
+        Args:
+            objclass: the class obj this ComputedVar is attached to.
+            obj: the object to disassemble (defaults to the fget function).
+
+        Returns:
+            The dependencies as ``_deps`` returns them, and the names a new var
+            could rebind, including explicit dependencies and lookups that
+            found nothing, a property or a method. None indicates analysis failed.
+        """
+        if type(self)._deps is not ComputedVar._deps:
+            return self._deps(objclass, obj), None
+        return self._infer_dep_analysis(objclass, obj)
+
+    def _infer_dep_analysis(
+        self,
+        objclass: type[BaseState],
+        obj: FunctionType | CodeType | None = None,
+    ) -> tuple[dict[str, set[str]], frozenset[str] | None]:
+        """Analyze the getter and merge visited dependencies with declared ones.
 
         Args:
             objclass: the class obj this ComputedVar is attached to.

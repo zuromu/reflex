@@ -9280,3 +9280,30 @@ def test_inferred_dependencies_do_not_become_rebindable():
     assert deps == {Reader.get_full_name(): {"item_id", "value"}}
     assert rebindable == frozenset({"item_id"})
     assert label._static_deps == {None: {"item_id"}}
+
+
+@pytest.mark.usefixtures("forked_registration_context")
+def test_computed_var_subclass_deps_override_is_used_for_state_analysis():
+    """A ComputedVar subclass that overrides ``_deps`` still registers dependencies.
+
+    Third-party computed vars (e.g. reflex_xy) redirect dependency analysis to
+    another function by overriding ``_deps``. State analysis must call the
+    override, not ``_dep_analysis`` directly.
+    """
+
+    def get_plain(self) -> str:
+        return "constant"
+
+    def get_redirected(self) -> str:
+        return self.value
+
+    class RedirectedComputedVar(ComputedVar):
+        def _deps(self, objclass, obj=None):
+            return ComputedVar._deps(self, objclass, obj=get_redirected)
+
+    class Reader(BaseState):
+        value: str = ""
+        label = RedirectedComputedVar(get_plain)
+
+    assert Reader._var_dependencies == {"value": {(Reader.get_full_name(), "label")}}
+    assert Reader._rebindable_dep_names["label"] is None
