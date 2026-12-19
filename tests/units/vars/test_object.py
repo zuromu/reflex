@@ -1,6 +1,6 @@
 import dataclasses
 from collections.abc import Sequence
-from typing import Annotated, Any, Literal, Union, assert_type
+from typing import Annotated, Any, Literal, Union, assert_type, cast
 
 import pytest
 from reflex_base.utils import serializers
@@ -612,3 +612,83 @@ def test_plain_property_on_typing_union_raises() -> None:
 
     with pytest.raises(VarAttributeError, match="union type"):
         _ = UnionState.item.label
+
+
+@dataclasses.dataclass
+class ShadowedFieldsDataclass:
+    """Dataclass whose fields reuse ObjectVar method names."""
+
+    items: list[str] = dataclasses.field(default_factory=list)
+    keys: list[str] = dataclasses.field(default_factory=list)
+    values: list[str] = dataclasses.field(default_factory=list)
+    entries: list[str] = dataclasses.field(default_factory=list)
+    length: int = 0
+    get: str = ""
+    merge: str = ""
+    contains: bool = False
+    to: str = ""
+    range: int = 0
+
+
+class ShadowedFieldsModel(pydantic.BaseModel):
+    """Pydantic model whose fields reuse ObjectVar method names."""
+
+    items: list[str] = []
+    keys: list[str] = []
+    values: list[str] = []
+    entries: list[str] = []
+    length: int = 0
+    get: str = ""
+    merge: str = ""
+    contains: bool = False
+    to: str = ""
+    range: int = 0
+
+
+SHADOWED_FIELD_TYPES: dict[str, GenericType] = {
+    "items": list[str],
+    "keys": list[str],
+    "values": list[str],
+    "entries": list[str],
+    "length": int,
+    "get": str,
+    "merge": str,
+    "contains": bool,
+    "to": str,
+    "range": int,
+}
+
+
+@pytest.mark.parametrize("type_", [ShadowedFieldsModel, ShadowedFieldsDataclass])
+@pytest.mark.parametrize(("name", "expected_type"), SHADOWED_FIELD_TYPES.items())
+def test_declared_field_shadows_object_method(
+    type_: type[ShadowedFieldsModel | ShadowedFieldsDataclass],
+    name: str,
+    expected_type: GenericType,
+) -> None:
+    """A field declared by the object type wins over a same-named ObjectVar method.
+
+    Args:
+        type_: The object type with a field named like a method.
+        name: The field name.
+        expected_type: The declared type of the field.
+    """
+    var = cast(ObjectVar, Var.create(type_()))
+
+    attribute = getattr(var, name)
+    item = var[name]
+
+    assert isinstance(attribute, Var)
+    assert attribute._var_type == expected_type
+    assert attribute._js_expr == item._js_expr
+
+
+def test_mapping_keeps_object_methods() -> None:
+    """A mapping var declares no fields, so its methods are unchanged."""
+    var = Var.create({"items": ["a"], "length": 1})
+
+    assert callable(var.items)
+    assert callable(var.keys)
+    assert callable(var.length)
+    assert var.keys()._var_type == list[str]
+    assert var.length()._var_type is int

@@ -1,0 +1,1 @@
+Attribute access on an object var now returns a field declared by its type even when the field is named like an `ObjectVar` method (`items`, `keys`, `values`, `length`, `get`, ...). Mapping vars keep their methods.

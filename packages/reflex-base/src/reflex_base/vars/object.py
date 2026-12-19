@@ -105,9 +105,47 @@ if find_spec("pydantic"):
 
     PYTHON_TYPES += (pydantic.BaseModel,)
 
+# Names of methods on ObjectVar (or Var) that a field declared by the object type
+# may also use. A declared field wins over the method of the same name.
+_FIELD_SHADOWABLE_NAMES = frozenset({
+    "contains",
+    "entries",
+    "get",
+    "items",
+    "keys",
+    "length",
+    "merge",
+    "range",
+    "to",
+    "values",
+})
+
 
 class ObjectVar(Var[OBJECT_TYPE], python_types=PYTHON_TYPES):
     """Base class for immutable object vars."""
+
+    def __getattribute__(self, name: str) -> Any:
+        """Resolve a declared field before a method of the var with the same name.
+
+        ``items``, ``keys``, ``values``, ``length`` and friends are methods of
+        ObjectVar, so normal attribute lookup would find them before
+        ``__getattr__`` can resolve a field of the object type with that name.
+        Here a field the type actually declares takes precedence over the method.
+
+        Args:
+            name: The attribute name.
+
+        Returns:
+            The field var when the object type declares ``name``, else the
+            regular attribute.
+        """
+        if name in _FIELD_SHADOWABLE_NAMES:
+            var_type = object.__getattribute__(self, "_var_type")
+            if var_type is not None:
+                var_type = types.value_inside_optional(var_type)
+                if get_attribute_access_type(var_type, name) is not None:
+                    return ObjectVar.__getattr__(self, name)
+        return super().__getattribute__(name)
 
     def _key_type(self) -> type:
         """Get the type of the keys of the object.
