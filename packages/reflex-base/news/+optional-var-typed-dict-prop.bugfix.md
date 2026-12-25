@@ -1,0 +1,1 @@
+Passing a `str | None` Var to a prop that also accepts a `TypedDict`, such as `rx.link(href=...)`, no longer raises `TypeError: TypedDict does not support instance and class checks`, and a Var of a wrong type such as `int` raises the usual error naming the prop and its expected type.

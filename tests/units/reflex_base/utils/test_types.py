@@ -384,6 +384,23 @@ def test_isinstance_accepts_unchecked_protocol() -> None:
     assert not _isinstance(object(), CheckedReader, nested=1, treat_var_as_type=False)
 
 
+@pytest.mark.parametrize("typed_dict_cls", [typing.TypedDict, TypedDict])
+def test_typehint_issubclass_typed_dict_superclass(typed_dict_cls: Any) -> None:
+    """A class that is not a TypedDict is not a subclass of one.
+
+    Args:
+        typed_dict_cls: The TypedDict implementation to define the types with.
+    """
+    target = typed_dict_cls("target", {"pathname": str})
+
+    assert not typehint_issubclass(str, target)
+    assert not typehint_issubclass(type(None), target)
+    assert not typehint_issubclass(dict, target)
+    assert not typehint_issubclass(str | None, str | target)
+    assert typehint_issubclass(str | None, str | target | None)
+    assert typehint_issubclass(target, str | target)
+
+
 @pytest.mark.parametrize("alias_cls", _type_alias_types())
 def test_typehint_issubclass_resolves_type_alias(alias_cls: type) -> None:
     """typehint_issubclass resolves TypeAliasType on either side.

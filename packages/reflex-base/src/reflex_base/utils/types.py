@@ -1866,6 +1866,14 @@ def typehint_issubclass(
                     treat_literals_as_union_of_types=treat_literals_as_union_of_types,
                     treat_any_as_subtype_of_everything=treat_any_as_subtype_of_everything,
                 )
+            # A TypedDict refuses ``issubclass``, but no other class is a subtype
+            # of one.
+            if (
+                is_typeddict(possible_superclass)
+                and isinstance(possible_subclass, type)
+                and not is_typeddict(possible_subclass)
+            ):
+                return False
             raise
 
     if treat_literals_as_union_of_types and is_literal(possible_superclass):

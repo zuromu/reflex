@@ -5381,6 +5381,11 @@ def _warn_restated_type(
     owner = declared._owner if isinstance(declared, Field) else None
     if owner is None:
         return
+    if types.is_typeddict(restated.annotated_type) and isinstance(
+        declared.annotated_type, type
+    ):
+        # A mixin may describe the fields of any object with a TypedDict.
+        return
     try:
         matches = types.typehint_issubclass(
             declared.annotated_type, restated.annotated_type

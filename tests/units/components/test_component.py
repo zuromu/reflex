@@ -614,6 +614,28 @@ def test_get_imports_allows_react_router_libraries(good_library: str):
     assert good_library in GoodLink.create()._get_all_imports()
 
 
+def test_optional_var_for_typed_dict_union_prop():
+    """A prop typed ``str | TypedDict`` checks a var that is not a TypedDict."""
+
+    class To(TypedDict):
+        pathname: str
+
+    class GoodLink(Component):
+        to: Var[str | To] = field()
+
+    links = Var("links", _var_type=dict[str, str | None]).to(ObjectVar)
+    href = links.get("a")
+    assert GoodLink.create(to=href).to.equals(href)  # pyright: ignore[reportAttributeAccessIssue]
+    assert rx.link("text", href=href).children[0].to.equals(href)  # pyright: ignore[reportAttributeAccessIssue]
+
+    with pytest.raises(TypeError) as err:
+        GoodLink.create(to=Var("count", _var_type=int))
+    assert str(err.value) == (
+        f"Invalid var passed for prop GoodLink.to, expected type {str | To}, "
+        "got value count of type <class 'int'>."
+    )
+
+
 def test_get_custom_code(component1: Component, component2: Component):
     """Test getting the custom code of a component.
 
