@@ -66,22 +66,12 @@ export default function usePasteHandler(target_ids, event_actions, on_paste) {
       };
     };
 
-    const tryAttach = () => {
-      if (target_ids.length === 0) {
-        cleanupListeners = attachListeners([document]);
-        return true;
-      }
-      const targets = target_ids
-        .map((id) => document.getElementById(id))
-        .filter((element) => !!element);
-
-      if (targets.length === target_ids.length) {
-        cleanupListeners = attachListeners(targets);
-        return true;
-      }
-
-      return false;
-    };
+    // Always set up a MutationObserver to re-attach listeners when
+    // target elements are replaced (same ID, new DOM nodes).
+    observer = new MutationObserver(() => {
+      tryAttach();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
 
     // Always set up a MutationObserver to re-attach listeners when
     // target elements are replaced (same ID, new DOM nodes).
