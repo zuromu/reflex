@@ -83,14 +83,19 @@ export default function usePasteHandler(target_ids, event_actions, on_paste) {
       return false;
     };
 
+    // Always set up a MutationObserver to re-attach listeners when
+    // target elements are replaced (same ID, new DOM nodes).
+    observer = new MutationObserver(() => {
+      tryAttach();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
     if (!tryAttach()) {
-      observer = new MutationObserver(() => {
-        if (tryAttach()) {
-          observer.disconnect();
-          observer = null;
-        }
-      });
-      observer.observe(document.body, { childList: true, subtree: true });
+      // Targets not all found yet; the observer will try again on mutations.
+    } else {
+      // Targets initially found; the observer will handle future
+      // replacements by re-attaching listeners on each mutation.
+      cleanupListeners = tryAttach();
     }
 
     return () => {
