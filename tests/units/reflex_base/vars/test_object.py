@@ -1,6 +1,8 @@
 """Tests for reflex_base.vars.object."""
 
 import dataclasses
+import shutil
+import subprocess
 from typing import Any, TypedDict
 
 import pytest
@@ -41,15 +43,44 @@ def test_optional_object_contains_guards_none(var_type: Any, expected_inner_type
 
     contains = maybe.contains("a")
     assert isinstance(contains, BooleanVar)
-    assert str(contains) == '(state.maybe ?? {}).hasOwnProperty("a")'
+    assert str(contains) == 'Object.hasOwn((state.maybe ?? {}), "a")'
 
 
 def test_required_object_contains_omits_null_guard():
     """contains() on a non-optional ObjectVar compiles without the null guard."""
     required = _object(dict[str, int], js_expr="state.obj")
     assert required._or_empty() is required
-    assert str(required.contains("a")) == 'state.obj.hasOwnProperty("a")'
+    assert str(required.contains("a")) == 'Object.hasOwn(state.obj, "a")'
     assert (
         str(LiteralVar.create({"a": 1}).contains("a"))
-        == '({ ["a"] : 1 }).hasOwnProperty("a")'
+        == 'Object.hasOwn(({ ["a"] : 1 }), "a")'
     )
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is unavailable")
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        ("title", "true"),
+        ("missing", "false"),
+    ],
+)
+def test_object_contains_cannot_be_shadowed_by_a_key(key: str, expected: str):
+    """contains() runs the compiled expression against data holding a shadowing key.
+
+    A dict is allowed to have a `hasOwnProperty` key, so the expression must
+    check the key without calling a method on the data.
+    """
+    expression = str(
+        LiteralVar.create({
+            "title": "Release notes",
+            "hasOwnProperty": "metadata",
+        }).contains(key)
+    )
+    result = subprocess.run(
+        ["node", "-e", f"console.log({expression})"],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == expected

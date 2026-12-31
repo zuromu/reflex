@@ -522,16 +522,16 @@ def test_str_contains(var, expected):
     ],
 )
 def test_dict_contains(var, expected):
-    assert str(var.contains(1)) == f"{expected}.hasOwnProperty(1)"
-    assert str(var.contains("1")) == f'{expected}.hasOwnProperty("1")'
-    assert str(var.contains(v(1))) == f"{expected}.hasOwnProperty(1)"
-    assert str(var.contains(v("1"))) == f'{expected}.hasOwnProperty("1")'
+    assert str(var.contains(1)) == f"Object.hasOwn({expected}, 1)"
+    assert str(var.contains("1")) == f'Object.hasOwn({expected}, "1")'
+    assert str(var.contains(v(1))) == f"Object.hasOwn({expected}, 1)"
+    assert str(var.contains(v("1"))) == f'Object.hasOwn({expected}, "1")'
     other_state_var = Var(_js_expr="other")._var_set_state("state").to(str)
     other_var = Var(_js_expr="other").to(str)
     assert (
-        str(var.contains(other_state_var)) == f"{expected}.hasOwnProperty(state.other)"
+        str(var.contains(other_state_var)) == f"Object.hasOwn({expected}, state.other)"
     )
-    assert str(var.contains(other_var)) == f"{expected}.hasOwnProperty(other)"
+    assert str(var.contains(other_var)) == f"Object.hasOwn({expected}, other)"
 
 
 def test_var_replace_var_data():
