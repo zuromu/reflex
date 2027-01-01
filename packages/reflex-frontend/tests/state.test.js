@@ -332,6 +332,30 @@ describe("python string operations", () => {
     });
     expect(() => spreadArraysOrObjects(1, 2)).toThrow();
   });
+
+  test("spreadArraysOrObjects rejects mixed arrays/objects and null", () => {
+    expect(() => spreadArraysOrObjects([1, 2], { a: 1 })).toThrow(
+      "Both parameters must be either arrays or objects.",
+    );
+    expect(() => spreadArraysOrObjects({ a: 1 }, [1, 2])).toThrow(
+      "Both parameters must be either arrays or objects.",
+    );
+    expect(() => spreadArraysOrObjects(null, { a: 1 })).toThrow(
+      "Both parameters must be either arrays or objects.",
+    );
+    expect(() => spreadArraysOrObjects({ a: 1 }, null)).toThrow(
+      "Both parameters must be either arrays or objects.",
+    );
+    expect(() => spreadArraysOrObjects(null, null)).toThrow(
+      "Both parameters must be either arrays or objects.",
+    );
+    expect(() => spreadArraysOrObjects([1, 2], null)).toThrow(
+      "Both parameters must be either arrays or objects.",
+    );
+    expect(() => spreadArraysOrObjects(null, [1, 2])).toThrow(
+      "Both parameters must be either arrays or objects.",
+    );
+  });
 });
 
 describe("mergeRefs", () => {
